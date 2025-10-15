@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="sk">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AITube Vyhľadávač</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%231f2937'/%3E%3Cpath d='M70 42L40 25v50l30-17z' fill='%234f46e5'/%3E%3Cpath d='M70 42L40 25v50l30-17z' fill='%234f46e5' stroke='%23ffffff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" type="image/svg+xml">
+    
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            background: linear-gradient(135deg, #1f2937 0%, #000000 100%); 
+            min-height: 100vh;
+            color: #e5e7eb;
+        }
+        .container-wrapper {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 2rem;
+        }
+        
+        /* Glassmorphism základný štýl */
+        .glass-card {
+            background-color: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+            transition: all 0.3s ease;
+        }
+
+        .video-card {
+            transition: transform 0.2s, box-shadow 0.2s;
+            cursor: pointer;
+            background-color: rgba(255, 255, 255, 0.05); 
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .video-card:hover {
+            transform: translateY(-5px);
+            box-shadow: 0 15px 25px -5px rgba(0, 0, 0, 0.5), 0 6px 10px -2px rgba(0, 0, 0, 0.3);
+            background-color: rgba(255, 255, 255, 0.12);
+        }
+
+        #search-input {
+            background-color: rgba(31, 41, 55, 0.7);
+            color: white;
+            border-color: #4f46e5;
+        }
+        #search-input::placeholder {
+            color: #9ca3af;
+        }
+
+        .results-container::-webkit-scrollbar {
+            width: 8px;
+        }
+        .results-container::-webkit-scrollbar-thumb {
+            background-color: #4f46e5;
+            border-radius: 4px;
+        }
+        .results-container::-webkit-scrollbar-track {
+            background: #1f2937;
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <div class="container-wrapper">
+        <header class="text-center py-6 glass-card rounded-xl mb-8">
+            <h1 class="text-4xl font-bold text-white">AITube</h1>
+            <p class="text-xl text-indigo-400 mt-2">Inteligentné vyhľadávanie YouTube videí</p>
+        </header>
+
+        <!-- Sekcia Vstup pre vyhľadávanie -->
+        <div class="glass-card p-6 rounded-xl shadow-lg mb-8">
+            <div class="flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4">
+                <input
+                    id="search-input"
+                    type="text"
+                    placeholder="Zadajte hľadaný výraz alebo vložte URL/ID YouTube videa"
+                    class="flex-1 p-3 border-2 rounded-lg focus:ring-indigo-500"
+                    value="Najlepší recept na tiramisu"
+                >
+                <button
+                    id="search-button"
+                    onclick="searchVideos()"
+                    class="px-6 py-3 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700 transition duration-200 shadow-md transform hover:scale-[1.01] active:scale-[0.99] disabled:opacity-50"
+                >
+                    Hľadať / Prehrať
+                </button>
+            </div>
+            <p id="error-message" class="text-red-400 mt-3 hidden"></p>
+        </div>
+
+        <!-- Indikátor načítavania -->
+        <div id="loading-indicator" class="hidden text-center py-10">
+            <div class="inline-block animate-spin rounded-full h-8 w-8 border-4 border-t-indigo-400 border-indigo-800"></div>
+            <p class="text-indigo-300 mt-3 font-medium">Načítava sa. Prosím, počkajte...</p>
+        </div>
+
+        <!-- Sekcia Výsledkov -->
+        <h2 id="results-title" class="text-2xl font-semibold text-white mb-4 hidden">Nájdite pre vás najlepšie videá</h2>
+        <div id="results-container" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 results-container">
+            <!-- Karty videí sa vložia sem -->
+        </div>
+
+        <!-- Správa o žiadnych výsledkoch -->
+        <p id="no-results" class="hidden text-center text-xl text-gray-400 mt-10">Nenašli sa žiadne YouTube videá pre zadaný dotaz. Skúste iný, všeobecnejší výraz.</p>
+    </div>
+
+    <!-- Modálne okno prehrávača videa -->
+    <div id="video-modal" class="fixed inset-0 bg-gray-900 bg-opacity-90 hidden items-center justify-center z-50 p-4" onclick="closeVideoPlayer()">
+        <div class="relative w-full max-w-4xl bg-gray-900 rounded-xl shadow-2xl p-4 md:p-6" onclick="event.stopPropagation()">
+            <!-- Tlačidlo Zavrieť -->
+            <button onclick="closeVideoPlayer()" class="absolute -top-3 -right-3 md:-top-5 md:-right-5 w-10 h-10 bg-red-600 text-white rounded-full flex items-center justify-center shadow-lg hover:bg-red-700 transition z-50">
+                <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                </svg>
+            </button>
+            <!-- Prehrávač videa (pomer strán 16:9) -->
+            <div class="relative pt-[56.25%] bg-black rounded-lg overflow-hidden">
+                <iframe id="youtube-player" 
+                        class="absolute top-0 left-0 w-full h-full" 
+                        src="" 
+                        frameborder="0" 
+                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" 
+                        allowfullscreen>
+                </iframe>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        // Konfigurácia Gemini API
+        const MODEL_NAME = "gemini-2.5-flash-preview-05-20";
+        const apiKey = "AIzaSyDGZFoDcXgHLrhyfada9ZdlrHTnyrfAn2U"; 
+        const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${MODEL_NAME}:generateContent?key=${apiKey}`;
+
+        // Elementy UI
+        const resultsContainer = document.getElementById('results-container');
+        const loadingIndicator = document.getElementById('loading-indicator');
+        const searchButton = document.getElementById('search-button');
+        const resultsTitle = document.getElementById('results-title');
+        const noResults = document.getElementById('no-results');
+        const errorMessage = document.getElementById('error-message');
+        const videoModal = document.getElementById('video-modal');
+        const youtubePlayer = document.getElementById('youtube-player');
+
+
+        /**
+         * Implementuje exponenciálny backoff pre volania API.
+         */
+        async function fetchWithBackoff(fetcher, maxRetries = 5) {
+            for (let i = 0; i < maxRetries; i++) {
+                try {
+                    const response = await fetcher();
+                    if (response.ok) {
+                        return response;
+                    }
+                    if (response.status === 429 || response.status >= 500) {
+                        throw new Error(`Server vrátil stav ${response.status}`);
+                    }
+                    const errorJson = await response.json();
+                    throw new Error(errorJson.error?.message || `Chyba API so stavom ${response.status}`);
+
+                } catch (error) {
+                    if (i === maxRetries - 1) {
+                        throw error;
+                    }
+                    const delay = Math.pow(2, i) * 1000 + (Math.random() * 1000);
+                    await new Promise(resolve => setTimeout(resolve, delay));
+                }
+            }
+        }
+        
+        /**
+         * Extrahuje YouTube Video ID z rôznych formátov vstupu (URL, skrátená URL, ID).
+         */
+        function getYouTubeVideoId(input) {
+            if (!input || typeof input !== 'string') return null;
+            
+            // 1. Kontrola 11-znakového ID (napr. dQw4w9WgXcQ)
+            if (/^[a-zA-Z0-9_-]{11}$/.test(input)) {
+                return input;
+            }
+            
+            // 2. Kontrola watch URL (v=ID)
+            const vMatch = input.match(/[?&]v=([a-zA-Z0-9_-]{11})/);
+            if (vMatch && vMatch[1]) {
+                return vMatch[1];
+            } 
+            
+            // 3. Kontrola youtu.be short URL
+            const shortMatch = input.match(/youtu\.be\/([a-zA-Z0-9_-]{11})/);
+            if (shortMatch && shortMatch[1]) {
+                return shortMatch[1];
+            }
+            
+            return null; // Nie je to priame video ID ani URL
+        }
+
+
+        /**
+         * Otvorí modálne okno prehrávača videa YouTube.
+         */
+        window.openVideoPlayer = function(videoId) {
+            if (!videoId) return;
+
+            const embedUrl = `https://www.youtube.com/embed/${videoId}?autoplay=1&rel=0`;
+            youtubePlayer.src = embedUrl;
+            videoModal.classList.remove('hidden');
+            videoModal.classList.add('flex');
+        }
+
+        /**
+         * Zavrie modálne okno prehrávača videa.
+         */
+        window.closeVideoPlayer = function() {
+            youtubePlayer.src = "";
+            videoModal.classList.add('hidden');
+            videoModal.classList.remove('flex');
+        }
+
+        /**
+         * Vytvára HTML kartu pre jeden výsledok videa.
+         */
+        function createVideoCard(source) {
+            // Používame našu novú funkciu na získanie ID z URI/URL
+            const videoId = getYouTubeVideoId(source.uri); 
+            let mediaHtml = '';
+
+            if (videoId) {
+                // Vysokokvalitný náhľad
+                const thumbnailUrl = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
+                mediaHtml = `
+                    <div class="relative pt-[56.25%] overflow-hidden rounded-t-xl bg-gray-900">
+                        <img src="${thumbnailUrl}" 
+                             alt="Náhľad videa: ${source.title}"
+                             class="absolute top-0 left-0 w-full h-full object-cover"
+                             onerror="this.onerror=null; this.src='https://placehold.co/600x337/374151/ffffff?text=Video+Náhľad';"
+                        >
+                        <!-- Prekrytie ikony Prehrať -->
+                        <div class="absolute inset-0 flex items-center justify-center bg-black bg-opacity-30 opacity-100 transition duration-300">
+                             <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-white" viewBox="0 0 20 20" fill="currentColor">
+                                <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clip-rule="evenodd" />
+                             </svg>
+                        </div>
+                    </div>
+                `;
+            } else {
+                 // Placeholder pre neplatné alebo non-YouTube odkazy
+                 mediaHtml = `
+                    <div class="relative h-48 flex items-center justify-center bg-gray-800 rounded-t-xl">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-16 w-16 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 10l4.552-3.26a1 1 0 01.448-.194v10.887a1 1 0 01-.448-.194L15 14m-5 4v-4m0 0v-4m0 4h-4m4 0h-4m-4 0h-4" />
+                        </svg>
+                        <p class="absolute bottom-3 text-sm text-gray-400">Len externý odkaz, nie video.</p>
+                    </div>
+                `;
+            }
+
+            const description = source.snippet ? (source.snippet.length > 150 ? source.snippet.substring(0, 147) + '...' : source.snippet) : 'Popis nie je k dispozícii.';
+
+            const clickAction = videoId 
+                ? `openVideoPlayer('${videoId}')` 
+                : `window.open('${source.uri}', '_blank')`;
+
+            return `
+                <div onclick="${clickAction}" 
+                     class="video-card block glass-card rounded-xl shadow-md overflow-hidden ring-4 ring-transparent hover:ring-indigo-500">
+                    ${mediaHtml}
+                    <div class="p-4">
+                        <h3 class="text-lg font-semibold text-white line-clamp-2 mb-2">${source.title || 'Neznámy názov videa'}</h3>
+                        <p class="text-sm text-gray-400 mb-3">${description}</p>
+                        <span class="inline-block text-xs font-medium text-indigo-400 hover:text-indigo-300 transition duration-150">
+                           <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 inline mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
+                           </svg>
+                           ${videoId ? 'Prehrať video na stránke' : 'Pozrieť externý odkaz'}
+                        </span>
+                    </div>
+                </div>
+            `;
+        }
+
+
+        /**
+         * Hlavná funkcia na vyhľadávanie YouTube videí pomocou Gemini API a Google Search.
+         */
+        window.searchVideos = async function() {
+            const rawQuery = document.getElementById('search-input').value.trim();
+            errorMessage.classList.add('hidden');
+            
+            if (!rawQuery) {
+                errorMessage.textContent = 'Prosím, zadajte hľadaný výraz alebo URL/ID.';
+                errorMessage.classList.remove('hidden');
+                return;
+            }
+
+            // --- 1. KONTROLA PRIAMEHO PREHRÁVANIA (URL/ID) ---
+            let directVideoId = getYouTubeVideoId(rawQuery);
+            
+            if (directVideoId) {
+                // Ak sa našlo platné ID, prehráme video priamo
+                resultsContainer.innerHTML = ''; // Vyčistiť predošlé výsledky
+                loadingIndicator.classList.add('hidden');
+                searchButton.disabled = false;
+                noResults.classList.add('hidden');
+
+                // Vytvorenie a zobrazenie karty pre priamy odkaz
+                const source = {
+                    uri: `https://www.youtube.com/watch?v=${directVideoId}`,
+                    title: "Priame prehrávanie z URL/ID",
+                    snippet: `Video bolo spustené priamo. ID: ${directVideoId}`
+                };
+                resultsContainer.innerHTML = createVideoCard(source);
+                resultsTitle.textContent = "Priame prehrávanie videa";
+                resultsTitle.classList.remove('hidden');
+
+                // Okamžité spustenie prehrávača
+                openVideoPlayer(directVideoId);
+                return;
+            }
+            
+            // --- 2. ŠTANDARDNÉ VYHĽADÁVANIE TEXTOM ---
+
+            // UI Stav: Načítavanie
+            resultsContainer.innerHTML = '';
+            resultsTitle.classList.add('hidden');
+            noResults.classList.add('hidden');
+            loadingIndicator.classList.remove('hidden');
+            searchButton.disabled = true;
+
+            // STRATÉGIA TVRDÉHO VYHĽADÁVANIA YOUTUBE
+            // Konštruujeme dopyt s operátorom site:youtube.com priamo v userQuery.
+            const youtubeOptimizedQuery = `"${rawQuery}" site:youtube.com`;
+            
+            const systemInstruction = {
+                parts: [{ 
+                    text: `You are a video search specialist. Your only task is to use the 'google_search' tool with the provided query, which is already optimized for YouTube. Extract 8-10 of the best, most relevant YouTube video links (full URLs, titles, and snippets) from the grounding metadata.`
+                }]
+            };
+
+            const userQuery = `Nájdi 8 až 10 najnovších a najrelevantnejších videí na YouTube pre dopyt: ${youtubeOptimizedQuery}`;
+            
+            const payload = {
+                contents: [{ parts: [{ text: userQuery }] }],
+                
+                // Povolenie Google Search
+                tools: [{ 
+                    "google_search": {} 
+                }],
+                
+                systemInstruction: systemInstruction 
+            };
+
+            try {
+                const response = await fetchWithBackoff(() => 
+                    fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    })
+                );
+                
+                const result = await response.json();
+                const candidate = result.candidates?.[0];
+
+                let videoSources = [];
+                const groundingMetadata = candidate?.groundingMetadata;
+
+                if (groundingMetadata && groundingMetadata.groundingAttributions) {
+                    // Filtrovanie a mapovanie zdrojov, zamerané na YouTube URL
+                    videoSources = groundingMetadata.groundingAttributions
+                        .map(attribution => ({
+                            uri: attribution.web?.uri,
+                            title: attribution.web?.title,
+                            snippet: attribution.web?.snippet,
+                        }))
+                        // Dvojitá kontrola, či je URL naozaj z YouTube
+                        .filter(source => source.uri && 
+                                          source.title && 
+                                          (source.uri.includes('youtube.com/watch') || source.uri.includes('youtu.be/')));
+                }
+
+                if (videoSources.length > 0) {
+                    const uniqueSources = [];
+                    const seenUris = new Set();
+                    
+                    // Odstránenie duplicitných URL
+                    videoSources.forEach(source => {
+                        if (!seenUris.has(source.uri)) {
+                            seenUris.add(source.uri);
+                            uniqueSources.push(source);
+                        }
+                    });
+
+                    // Zobrazenie výsledkov (max. 10)
+                    uniqueSources.slice(0, 10).forEach(source => {
+                        resultsContainer.innerHTML += createVideoCard(source);
+                    });
+                    resultsTitle.textContent = `Výsledky vyhľadávania pre: "${rawQuery}"`;
+                    resultsTitle.classList.remove('hidden');
+                    noResults.classList.add('hidden'); 
+                } else {
+                    noResults.classList.remove('hidden'); 
+                    resultsTitle.classList.add('hidden');
+                }
+
+            } catch (error) {
+                console.error("Chyba pri volaní Gemini API:", error);
+                errorMessage.textContent = `Vyskytla sa chyba pri vyhľadávaní. Skúste to prosím znova. (${error.message}).`;
+                errorMessage.classList.remove('hidden');
+                resultsTitle.classList.add('hidden');
+                noResults.classList.add('hidden'); 
+            } finally {
+                // UI Stav: Hotovo
+                loadingIndicator.classList.add('hidden');
+                searchButton.disabled = false;
+            }
+        }
+
+        // Počiatočné vyhľadávanie pri načítaní stránky s predvoleným výrazom 
+        window.onload = function() {
+            searchVideos();
+        }
+    </script>
+
+</body>
+</html>
